@@ -91,7 +91,9 @@
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
+                <!-- MediaService implementa MediaBrowserServiceCompat, no el
+                     protocolo Binder de Media3. Anunciar ambos hace que un
+                     cliente Media3 descubra un servicio al que no puede conectar. -->
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>

@@ -183,6 +183,7 @@ public class MediaService extends MediaBrowserServiceCompat {
         mNotificationManager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         createNotificationChannel();
         initMediaSession();
+        Log.i(TAG, "Servicio multimedia creado; token publicado");
     }
 
     private void createNotificationChannel() {
@@ -262,6 +263,8 @@ public class MediaService extends MediaBrowserServiceCompat {
                 new Intent(Intent.ACTION_MEDIA_BUTTON).setClass(this, MediaButtonReceiver.class),
                 PendingIntent.FLAG_IMMUTABLE);
         mSession.setMediaButtonReceiver(buttonIntent);
+        mSession.setSessionActivity(PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
     }
 
     private void stopPlayback() {
@@ -319,6 +322,7 @@ public class MediaService extends MediaBrowserServiceCompat {
     @Override
     public BrowserRoot onGetRoot(@NonNull String clientPackageName, int clientUid,
                                  @Nullable Bundle rootHints) {
+        Log.i(TAG, "Conexión MediaBrowser: " + clientPackageName);
         Bundle extras = new Bundle();
         extras.putInt(
                 "android.media.browse.content.style",
@@ -697,7 +701,12 @@ public class MediaService extends MediaBrowserServiceCompat {
      *  la carátula, llamada periódicamente desde la Activity. */
     public static void updatePlayback(MediaService svc, boolean playing,
                                       long positionMs, long durationMs) {
-        if (svc == null || svc.mSession == null) return;
+        if (svc == null) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler().post(() -> updatePlayback(svc, playing, positionMs, durationMs));
+            return;
+        }
+        if (svc != sInstance || svc.mSession == null) return;
         int state = playing ? PlaybackStateCompat.STATE_PLAYING
                 : (durationMs > 0 || svc.mSession.getController().getMetadata() != null
                         ? PlaybackStateCompat.STATE_PAUSED
@@ -739,13 +748,15 @@ public class MediaService extends MediaBrowserServiceCompat {
                 | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
                 | PlaybackStateCompat.ACTION_SEEK_TO
                 | PlaybackStateCompat.ACTION_STOP
+                | PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID
                 | PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
                 | PlaybackStateCompat.ACTION_SET_REPEAT_MODE
                 | PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE;
 
         PlaybackStateCompat.Builder b = new PlaybackStateCompat.Builder()
                 .setActions(actions)
-                .setState(state, positionMs, 1.0f);
+                .setState(state, positionMs,
+                        state == PlaybackStateCompat.STATE_PLAYING ? 1.0f : 0.0f);
         if (durationMs > 0) {
             b.setBufferedPosition(durationMs);
         }
@@ -889,6 +900,7 @@ public class MediaService extends MediaBrowserServiceCompat {
 
     @Override
     public void onDestroy() {
+        Log.i(TAG, "Servicio multimedia destruido");
         for (String parent : new ArrayList<>(mPendingBrowses.keySet())) {
             finishBrowse(parent, mPendingBrowses.get(parent), Collections.emptyList());
         }
@@ -898,6 +910,7 @@ public class MediaService extends MediaBrowserServiceCompat {
         sAppliedArtPath = null;
         if (mSession != null) {
             mSession.release();
+            mSession = null;
         }
         super.onDestroy();
     }

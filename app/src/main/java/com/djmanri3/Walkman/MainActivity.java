@@ -798,6 +798,7 @@ public class MainActivity extends Activity {
     private final java.util.concurrent.ExecutorService mLocalLibraryWorker =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private String[] mPendingCommand;
+    private long mLastMediaServiceStart = -5000L;
     private final Map<String, String[]> mPendingBrowseCommands = new LinkedHashMap<>();
 
     /**
@@ -852,7 +853,10 @@ public class MainActivity extends Activity {
                                     String cArt = o.optString("cArt", "");
 
                                     MediaService svc = MediaService.instance();
-                                    if (svc == null) return;
+                                    if (svc == null) {
+                                        startMediaService();
+                                        return;
+                                    }
 
                                     // La web notifica la carátula ANTES de que la
                                     // animación actualice <img-current>, así que a
@@ -1001,11 +1005,15 @@ public class MainActivity extends Activity {
 
     /** Inicia el servicio multimedia (crea la sesión y deja listo el puente). */
     private void startMediaService() {
+        if (MediaService.instance() != null || isDestroyed()) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - mLastMediaServiceStart < 5000L) return;
+        mLastMediaServiceStart = now;
         try {
             Intent intent = new Intent(this, MediaService.class);
             startService(intent);
         } catch (Exception e) {
-            // Ignorado: la reproducción web seguirá funcionando sin el widget.
+            android.util.Log.w("WalkmanMedia", "No se pudo iniciar el servicio multimedia", e);
         }
     }
 
@@ -1659,6 +1667,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        startMediaService();
         if (mWebView != null) {
             mWebView.onResume();
         }
