@@ -143,8 +143,10 @@ fila o cancelar el gesto. Ejecuta los casos con Pointer Events y con la
 alternativa Touch Events. El velo nativo de la barra de estado se comprueba
 en Android: visible en Modern (barra Walkman), Classic y Z1; oculto en
 Music, Ericsony, WalkmanHiRes y PS3 · XMB (`ps3`), con barra completamente
-transparente. El tema PS3 también se
-incluye en `node tools/tests/safe-area.test.js` para comprobar los márgenes
+transparente. La prueba comprueba también que la cabecera web PS3 no
+añada fondo, sombra ni desenfoque bajo los iconos y que los demás temas
+conserven su fondo. Se admite también el identificador `ps3-xmb`.
+El tema PS3 también se incluye en `node tools/tests/safe-area.test.js` para comprobar los márgenes
 al cambiar de tema y entrar o salir de pantalla completa.
 
 ## Bibliotecas con muchas portadas

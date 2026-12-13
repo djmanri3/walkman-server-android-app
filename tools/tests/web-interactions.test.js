@@ -5,7 +5,7 @@ const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'walkman-interactions-'));
 try {
  for (const fallback of [false, true]) {
   const file = path.join(folder, fallback ? 'touch.html' : 'pointer.html');
-  fs.writeFileSync(file, `<!doctype html><body data-theme="modern"><div id="view-playing" data-theme="modern"></div>
+  fs.writeFileSync(file, `<!doctype html><style>header{background:rgba(0,0,0,.4)}body:is([data-theme=ps3],[data-theme=ps3-xmb]) header{background:rgba(169,6,25,.2);backdrop-filter:blur(8px);box-shadow:0 2px 6px black}</style><body data-theme="modern"><header>Walkman</header><div id="view-playing" data-theme="modern"></div>
 <div class="list-item" id="song"><span class="title">Song</span><button class="list-item-more">More</button></div>
 <div class="queue-item" id="queued"><button class="queue-drag">Drag</button><span class="title">Queue</span><button class="list-item-more">More</button></div>
 <article class="music-library-card" id="card"><button class="music-library-track">Song card</button><button class="music-library-card-more">More</button></article>
@@ -25,6 +25,15 @@ try {
  eval(${JSON.stringify(script)});
  check(themes.join()==='modern','Sync the initial theme');
  for(const theme of ['classic','z1','music','ericsony','walkmanhires','ps3','modern']){document.body.dataset.theme=theme;await Promise.resolve();check(themes.at(-1)===theme,'Theme change reaches Android: '+theme);}
+ for(const theme of ['ps3','ps3-xmb']){
+  document.body.dataset.theme=theme;await Promise.resolve();
+  check(themes.at(-1)==='ps3','PS3 identifier reaches Android: '+theme);
+  const headerStyle=getComputedStyle(document.querySelector('header'));
+  check(headerStyle.backgroundColor==='rgba(0, 0, 0, 0)','PS3 header must be fully transparent: '+theme);
+  check(headerStyle.boxShadow==='none'&&headerStyle.backdropFilter==='none','PS3 header must not tint or blur the status-bar inset');
+ }
+ document.body.dataset.theme='modern';await Promise.resolve();
+ check(getComputedStyle(document.querySelector('header')).backgroundColor==='rgba(0, 0, 0, 0.4)','Other themes retain their header background');
  const count=themes.length;document.body.dataset.theme='modern';await Promise.resolve();check(themes.length===count,'Do not resend an unchanged theme');
  const song=document.querySelector('#song .title'),queued=document.querySelector('#queued .title'),card=document.querySelector('.music-library-track');
  function gesture(target,type,x=40,y=60,primary=true){

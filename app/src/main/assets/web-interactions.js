@@ -7,6 +7,7 @@
         var player = document.getElementById('view-playing');
         var value = (document.body && document.body.dataset.theme) || (player && player.dataset.theme) || 'modern';
         var theme = String(value).toLowerCase();
+        if (theme === 'ps3-xmb') theme = 'ps3';
         if (!['modern', 'classic', 'z1', 'music', 'ericsony', 'walkmanhires', 'ps3'].includes(theme)) theme = 'modern';
         if (theme === lastTheme || !window.AndroidBridge || !AndroidBridge.setWebTheme) return;
         lastTheme = theme;
@@ -18,7 +19,9 @@
     syncTheme();
 
     var style = document.createElement('style');
-    style.textContent = '.list-item,.queue-item,.music-library-card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}';
+    // The PS3 web header paints its own translucent background inside the status-bar inset.
+    style.textContent = 'body:is([data-theme=ps3],[data-theme=ps3-xmb]) header{background:transparent !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important}'
+        + '.list-item,.queue-item,.music-library-card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}';
     document.head.appendChild(style);
 
     var pending = null, blocked = null;
