@@ -1099,9 +1099,8 @@ public class MainActivity extends Activity {
             lp.height = height;
             scrim.setLayoutParams(lp);
         }
-        // PS3 · XMB conserva el mismo velo que la barra Walkman (Modern).
         boolean transparent = "music".equals(mWebTheme) || "ericsony".equals(mWebTheme)
-                || "walkmanhires".equals(mWebTheme);
+                || "walkmanhires".equals(mWebTheme) || "ps3".equals(mWebTheme);
         scrim.setVisibility(height > 0 && !transparent ? View.VISIBLE : View.GONE);
     }
 

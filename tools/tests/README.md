@@ -141,8 +141,9 @@ tras mantener pulsado y la conservación del toque corto y el asa de arrastre.
 También verifica cancelación al desplazar, recibir varios dedos, retirar una
 fila o cancelar el gesto. Ejecuta los casos con Pointer Events y con la
 alternativa Touch Events. El velo nativo de la barra de estado se comprueba
-en Android: visible en Modern (barra Walkman), Classic, Z1 y PS3 · XMB
-(`ps3`); oculto en Music, Ericsony y WalkmanHiRes. El tema PS3 también se
+en Android: visible en Modern (barra Walkman), Classic y Z1; oculto en
+Music, Ericsony, WalkmanHiRes y PS3 · XMB (`ps3`), con barra completamente
+transparente. El tema PS3 también se
 incluye en `node tools/tests/safe-area.test.js` para comprobar los márgenes
 al cambiar de tema y entrar o salir de pantalla completa.
 
