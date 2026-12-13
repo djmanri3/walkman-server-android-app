@@ -23,7 +23,7 @@ const check=(v,m)=>{if(!v)throw Error(m)};
 function inject(top){let i=0;const insets=[top*devicePixelRatio,0,0,0,0];eval(template.replace(/%d/g,()=>insets[i++]));}
 const overlay=document.getElementById('visualizer-overlay');
 inject(46);overlay.classList.add('open');
-for(let repeat=0;repeat<3;repeat++)for(const theme of ['music','classic','z1','modern']){
+for(let repeat=0;repeat<3;repeat++)for(const theme of ['music','classic','z1','modern','ps3']){
  document.body.dataset.theme=theme;await wait();
  check(Math.abs(overlay.querySelector('.visualizer-header').getBoundingClientRect().top-46)<0.5,'Visualizer respects status bar: '+theme);
  const reserved=parseFloat(getComputedStyle(document.body).paddingTop)+parseFloat(getComputedStyle(document.querySelector('header')).paddingTop);
