@@ -34,12 +34,37 @@ try {
   reset(music + '<div id="search-overlay" class="open">Search</div>');
   check(back() && calls.join() === 'search', 'Music must close overlays before navigating'); count++;
 
+  document.body.dataset.theme = 'ps3';
+  window.handlePS3Back = () => { calls.push('ps3-back'); };
+  reset(music);
+  check(back() === true && calls.join() === 'ps3-back', 'PS3 must delegate Back to handlePS3Back'); count++;
+
+  window.handlePS3Back = () => { throw new Error('PS3 navigation called beneath an overlay'); };
+  window.toggleSearchOverlay = () => { calls.push('search'); document.getElementById('search-overlay').classList.remove('open'); };
+  reset(music + '<div id="search-overlay" class="open">Search</div>');
+  check(back() && calls.join() === 'search', 'PS3 must close overlays before navigating'); count++;
+
+  window.handlePS3Back = () => { calls.push('ps3-back'); };
+  window.ps3PanelBack = () => { calls.push('ps3-panel'); document.getElementById('ps3-action-overlay').hidden = true; };
+  reset(music + '<div id="ps3-action-overlay">Options</div>');
+  check(back() && calls.join() === 'ps3-panel', 'PS3 must close the options panel before navigating');
+  check(back() && calls.join() === 'ps3-panel,ps3-back', 'Next PS3 back delegates to handlePS3Back'); count++;
+
+  reset(playing + '<div id="ps3-action-overlay">Options</div>');
+  check(back() && calls.join() === 'ps3-panel', 'PS3 options panel closes from the Playing view too');
+  reset(playing);
+  check(back() && calls.join() === 'tab:music', 'Playing view keeps the tab fallback outside the PS3 library'); count++;
+  delete window.ps3PanelBack;
+
   document.body.dataset.theme = 'classic';
   window.handleMusicAndroidBack = () => { calls.push('music-back'); return true; };
   reset(music);
   check(back() && calls.join() === 'tab:playing', 'Music hook must not affect Classic'); count++;
+  reset(music);
+  check(back() === true && calls.join() === 'tab:playing', 'PS3 hook must not affect Classic'); count++;
   delete document.body.dataset.theme;
   delete window.handleMusicAndroidBack;
+  delete window.handlePS3Back;
 
   reset(playing);
   check(back() === true && calls[0] === 'tab:music', 'Player must return to music'); count++;

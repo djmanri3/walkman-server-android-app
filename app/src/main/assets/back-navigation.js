@@ -11,6 +11,14 @@
         return true;
     }
     try {
+        // PS3-XMB: la capa de opciones es la superior y usa el atributo hidden
+        // en vez de la clase .open, así que se comprueba antes que las demás.
+        var ps3Options = document.body && document.body.dataset.theme === 'ps3'
+            ? document.getElementById('ps3-action-overlay') : null;
+        if (visible(ps3Options) && typeof window.ps3PanelBack === 'function') {
+            window.ps3PanelBack();
+            return true;
+        }
         // Cerrar primero las capas superiores, sin navegar bajo un diálogo.
         var panels = [
             ['#playlist-select-overlay.open', 'closePlaylistSelectMenu'],
@@ -43,6 +51,17 @@
         if (document.body && document.body.dataset.theme === 'music' &&
                 typeof window.handleMusicAndroidBack === 'function' &&
                 window.handleMusicAndroidBack() === true) {
+            return true;
+        }
+        // PS3-XMB oculta los botones Back compartidos; la semántica del botón
+        // circular vive en handlePS3Back() (panel de ajustes, pantallas de
+        // detalle XMB y lista de categorías). Solo dentro de la biblioteca,
+        // igual que la tecla Escape de la web; fuera se aplica el fallback
+        // Playing→Música de abajo.
+        if (document.body && document.body.dataset.theme === 'ps3' &&
+                visible(document.querySelector('#view-music.active')) &&
+                typeof window.handlePS3Back === 'function') {
+            window.handlePS3Back();
             return true;
         }
         // Los botones de la web conservan su propio historial de álbumes,
