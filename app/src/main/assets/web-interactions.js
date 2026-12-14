@@ -8,7 +8,7 @@
         var value = (document.body && document.body.dataset.theme) || (player && player.dataset.theme) || 'modern';
         var theme = String(value).toLowerCase();
         if (theme === 'ps3-xmb') theme = 'ps3';
-        if (!['modern', 'classic', 'z1', 'music', 'ericsony', 'walkmanhires', 'ps3'].includes(theme)) theme = 'modern';
+        if (!['modern', 'classic', 'z1', 'music', 'ericsony', 'walkmanhires', 'ps3', 'mediago'].includes(theme)) theme = 'modern';
         if (theme === lastTheme || !window.AndroidBridge || !AndroidBridge.setWebTheme) return;
         lastTheme = theme;
         AndroidBridge.setWebTheme(theme);

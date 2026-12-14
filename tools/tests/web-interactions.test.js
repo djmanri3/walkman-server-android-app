@@ -24,7 +24,7 @@ try {
  const fallback=${fallback};if(fallback)window.PointerEvent=undefined;
  eval(${JSON.stringify(script)});
  check(themes.join()==='modern','Sync the initial theme');
- for(const theme of ['classic','z1','music','ericsony','walkmanhires','ps3','modern']){document.body.dataset.theme=theme;await Promise.resolve();check(themes.at(-1)===theme,'Theme change reaches Android: '+theme);}
+ for(const theme of ['classic','z1','music','ericsony','walkmanhires','ps3','mediago','modern']){document.body.dataset.theme=theme;await Promise.resolve();check(themes.at(-1)===theme,'Theme change reaches Android: '+theme);}
  for(const theme of ['ps3','ps3-xmb']){
   document.body.dataset.theme=theme;await Promise.resolve();
   check(themes.at(-1)==='ps3','PS3 identifier reaches Android: '+theme);

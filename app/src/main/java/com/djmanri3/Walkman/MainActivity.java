@@ -913,7 +913,7 @@ public class MainActivity extends Activity {
             if (isDestroyed()) return;
             String selected = "music".equals(theme) || "classic".equals(theme) || "z1".equals(theme)
                     || "ericsony".equals(theme) || "walkmanhires".equals(theme)
-                    || "ps3".equals(theme) ? theme : "modern";
+                    || "ps3".equals(theme) || "mediago".equals(theme) ? theme : "modern";
             if (selected.equals(mWebTheme)) return;
             mWebTheme = selected;
             getSharedPreferences("walkman_appearance", MODE_PRIVATE).edit().putString("theme", selected).apply();
@@ -1107,7 +1107,8 @@ public class MainActivity extends Activity {
             scrim.setLayoutParams(lp);
         }
         boolean transparent = "music".equals(mWebTheme) || "ericsony".equals(mWebTheme)
-                || "walkmanhires".equals(mWebTheme) || "ps3".equals(mWebTheme);
+                || "walkmanhires".equals(mWebTheme) || "ps3".equals(mWebTheme)
+                || "mediago".equals(mWebTheme);
         scrim.setVisibility(height > 0 && !transparent ? View.VISIBLE : View.GONE);
     }
 
