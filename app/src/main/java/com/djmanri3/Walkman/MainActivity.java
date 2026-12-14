@@ -786,6 +786,7 @@ public class MainActivity extends Activity {
     private String mSonyAudioScript = "false";
     private String mLocalImportScript = "false";
     private String mWebInteractionsScript = "false";
+    private String mPs3ControlsScript = "false";
     private String mWebTheme = "modern";
     private SonyAudioEngine mSonyAudio;
     private boolean mBackNavigationPending;
@@ -935,6 +936,7 @@ public class MainActivity extends Activity {
         mSonyAudioScript = loadScriptAsset("sony-audio.js");
         mLocalImportScript = loadScriptAsset("local-import.js");
         mWebInteractionsScript = loadScriptAsset("web-interactions.js");
+        mPs3ControlsScript = loadScriptAsset("ps3-controls.js");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             mBackCallback = this::navigateBackInWebApp;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -1211,6 +1213,8 @@ public class MainActivity extends Activity {
         mWebView.evaluateJavascript(mPlaybackScript, null);
         mWebView.evaluateJavascript(mLocalImportScript, null);
         mWebView.evaluateJavascript(mWebInteractionsScript, null);
+        // Controles en pantalla estilo PS3 (solo se muestran bajo el tema PS3).
+        mWebView.evaluateJavascript(mPs3ControlsScript, null);
         // Panel "Servidor Walkman" embebido en la sección de Ajustes de la web.
         try {
             mWebView.evaluateJavascript(SERVER_EMBED_SCRIPT, null);

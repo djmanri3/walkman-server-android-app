@@ -274,6 +274,28 @@ public class AndroidBridge {
         }
     }
 
+    /**
+     * Interruptor de los "controles en pantalla estilo PS3" (cruceta + ○/×),
+     * una función exclusiva de esta app que solo existe bajo el tema PS3-XMB.
+     * El estado se persiste en SharedPreferences; la UI de la opción la
+     * inyecta el asset ps3-controls.js dentro de la lista de Ajustes del tema.
+     */
+    @JavascriptInterface
+    public boolean getPs3Controls() {
+        if (mContext == null) return false;
+        return mContext.getSharedPreferences("walkman_ps3_controls", Context.MODE_PRIVATE)
+                .getBoolean("enabled", false);
+    }
+
+    /** Guarda el estado de los controles en pantalla del tema PS3. */
+    @JavascriptInterface
+    public void setPs3Controls(boolean enabled) {
+        if (mContext == null) return;
+        mContext.getSharedPreferences("walkman_ps3_controls", Context.MODE_PRIVATE)
+                .edit().putBoolean("enabled", enabled).apply();
+        Log.i(TAG, "setPs3Controls: " + enabled);
+    }
+
     private static JSONArray parseArray(String json) throws JSONException {
         if (json == null || json.trim().isEmpty()) {
             return new JSONArray();
