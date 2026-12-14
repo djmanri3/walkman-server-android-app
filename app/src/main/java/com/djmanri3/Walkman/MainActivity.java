@@ -787,6 +787,7 @@ public class MainActivity extends Activity {
     private String mLocalImportScript = "false";
     private String mWebInteractionsScript = "false";
     private String mPs3ControlsScript = "false";
+    private String mAppIconColorScript = "false";
     private String mWebTheme = "modern";
     private SonyAudioEngine mSonyAudio;
     private boolean mBackNavigationPending;
@@ -937,6 +938,10 @@ public class MainActivity extends Activity {
         mLocalImportScript = loadScriptAsset("local-import.js");
         mWebInteractionsScript = loadScriptAsset("web-interactions.js");
         mPs3ControlsScript = loadScriptAsset("ps3-controls.js");
+        mAppIconColorScript = loadScriptAsset("app-icon-color.js");
+        // Reconcilia el alias activo con el color de icono guardado (tras una
+        // actualización el manifest restaura el alias predeterminado).
+        LauncherIcons.applySaved(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             mBackCallback = this::navigateBackInWebApp;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -1215,6 +1220,8 @@ public class MainActivity extends Activity {
         mWebView.evaluateJavascript(mWebInteractionsScript, null);
         // Controles en pantalla estilo PS3 (solo se muestran bajo el tema PS3).
         mWebView.evaluateJavascript(mPs3ControlsScript, null);
+        // Selector de color del icono del launcher en los Ajustes generales.
+        mWebView.evaluateJavascript(mAppIconColorScript, null);
         // Panel "Servidor Walkman" embebido en la sección de Ajustes de la web.
         try {
             mWebView.evaluateJavascript(SERVER_EMBED_SCRIPT, null);

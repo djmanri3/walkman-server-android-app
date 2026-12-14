@@ -296,6 +296,30 @@ public class AndroidBridge {
         Log.i(TAG, "setPs3Controls: " + enabled);
     }
 
+    /**
+     * Color del icono de la app en el launcher (id de LauncherIcons.COLORS).
+     * La UI la inyecta el asset app-icon-color.js en los Ajustes generales.
+     */
+    @JavascriptInterface
+    public String getIconColor() {
+        if (mContext == null) return LauncherIcons.DEFAULT_ID;
+        return LauncherIcons.get(mContext);
+    }
+
+    /** Colores disponibles como JSON [{id,label,color}] para la UI. */
+    @JavascriptInterface
+    public String listIconColors() {
+        return LauncherIcons.listJson();
+    }
+
+    /** Cambia el color del icono y lo persiste (ver LauncherIcons.java). */
+    @JavascriptInterface
+    public void setIconColor(String id) {
+        if (mContext == null) return;
+        LauncherIcons.set(mContext, id);
+        Log.i(TAG, "setIconColor: " + id);
+    }
+
     private static JSONArray parseArray(String json) throws JSONException {
         if (json == null || json.trim().isEmpty()) {
             return new JSONArray();
