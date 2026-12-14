@@ -18,6 +18,7 @@ fs.writeFileSync(fixture, `<!doctype html><body>
 const controlsScript = ${JSON.stringify(script)};
 let calls = [];
 let keys = [];
+let controllerActions = [];
 let enabled = false;
 window.AndroidBridge = {
   getPs3Controls() { return enabled; },
@@ -39,6 +40,10 @@ function settingsList() {
 function press(el, id) {
   el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: id || 1 }));
   el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: id || 1 }));
+}
+function tap(el) {
+  press(el);
+  el.click();
 }
 (async () => {
 try {
@@ -74,8 +79,41 @@ try {
   keys = [];
   press(document.querySelector('#wm-ps3-controls [data-key="ArrowDown"]'));
   check(keys.some(k => k.startsWith('ArrowDown@body')), 'D-pad down sends ArrowDown to body');
-  press(document.querySelector('#wm-ps3-controls [data-key="Escape"]'));
+  tap(document.querySelector('#wm-ps3-controls [data-key="Escape"]'));
   check(keys.some(k => k.startsWith('Escape@body')), 'Circle button sends Escape'); count++;
+
+  // 5b. La cruceta queda a la izquierda y los cuatro botones a la derecha.
+  const overlay = document.getElementById('wm-ps3-controls');
+  check(overlay.children[0].classList.contains('wm-ps3-dpad'), 'D-pad sits on the left');
+  const face = overlay.children[1];
+  check(face && face.classList.contains('wm-ps3-face'), 'Face buttons sit on the right');
+  const glyphs = [...face.querySelectorAll('button')].map(button => button.textContent).join('');
+  check(glyphs === '△□○✕', 'Face buttons complete the PS3 diamond, got: ' + glyphs);
+  count++;
+
+  // 5c. △/□/○/✕ usan las acciones de mando del web cuando existen.
+  controllerActions = [];
+  window.ps3ControllerAction = action => controllerActions.push(action);
+  tap(face.querySelector('[data-key="options"]'));
+  tap(face.querySelector('[data-key="play"]'));
+  tap(face.querySelector('[data-key="Escape"]'));
+  tap(face.querySelector('[data-key="Enter"]'));
+  check(controllerActions.join(',') === 'options,start,back,confirm',
+    'Triangle/square/circle/cross map to web controller actions');
+  count++;
+
+  // 5d. Regresión: la acción de un botón se dispara en click, no en
+  // pointerdown. Si ✕ abriera una canción en pointerdown, el overlay se
+  // ocultaría a mitad del gesto y el toque terminaría sobre el selector de
+  // fondos del playing (cambiando la escena a Partículas sin querer).
+  controllerActions = [];
+  const cross = face.querySelector('[data-key="Enter"]');
+  cross.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 7 }));
+  cross.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 7 }));
+  check(controllerActions.length === 0, 'Face button action must not run on pointerdown alone');
+  cross.click();
+  check(controllerActions.join(',') === 'confirm', 'Cross runs the confirm action exactly once on click');
+  delete window.ps3ControllerAction; count++;
 
   // 6. Enter se dirige a la fila enfocada (así la web abre el elemento).
   document.getElementById('items-container').innerHTML =
@@ -84,9 +122,22 @@ try {
   const songRow = document.getElementById('song-row');
   songRow.focus();
   keys = [];
-  press(document.querySelector('#wm-ps3-controls [data-key="Enter"]'));
+  tap(document.querySelector('#wm-ps3-controls [data-key="Enter"]'));
   check(keys.some(k => k.startsWith('Enter@song-row')), 'Cross button targets the focused row');
   check(!document.querySelector('.wm-ps3-controls-row'), 'The option only exists inside the settings list'); count++;
+
+  // 6b. Con el panel de opciones abierto, ✕ activa el botón enfocado.
+  const panel = document.createElement('div');
+  panel.id = 'ps3-action-overlay';
+  const panelButton = document.createElement('button');
+  let panelClicks = 0;
+  panelButton.addEventListener('click', () => panelClicks++);
+  panel.append(panelButton);
+  document.body.append(panel);
+  panelButton.focus();
+  tap(document.querySelector('#wm-ps3-controls [data-key="Enter"]'));
+  check(panelClicks === 1, 'Cross clicks the focused panel button');
+  panel.remove(); count++;
 
   // 7. Mantener pulsada una flecha la repite; soltarla la detiene.
   songRow.focus();

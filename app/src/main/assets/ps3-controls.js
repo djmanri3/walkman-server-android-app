@@ -2,10 +2,13 @@
 //
 // La opción vive dentro de la lista "Ajustes" del tema PS3 (se inyecta aquí,
 // por lo que solo existe bajo el tema PS3). Al activarla aparece sobre la
-// biblioteca un overlay con estilo XMB: una cruceta que recorre el menú y los
-// botones ○/×, equivalentes a las teclas Escape/Enter que ps3-theme.js ya
-// escucha a nivel de documento. El estado se guarda en AndroidBridge
-// (SharedPreferences); walkman-server no se modifica.
+// biblioteca un overlay con estilo XMB: la cruceta ▲◀▶▼ a la izquierda y los
+// botones del mando a la derecha en diamante (△ arriba, □ izquierda, ○
+// derecha, ✕ abajo), como el DualShock 3. △□○✕ se mapean a las acciones de
+// mando del web (ps3-experience.js: options/start/back/confirm) y se ejecutan
+// en click; la cruceta envía teclas en pointerdown con repetición al mantener
+// pulsado. El estado se guarda en AndroidBridge (SharedPreferences);
+// walkman-server no se modifica.
 (function () {
     if (window.__wmPs3Controls) return;
     window.__wmPs3Controls = true;
@@ -62,7 +65,88 @@
         });
     }
 
-    function bindButton(button, key, repeat) {
+    // El panel de opciones del tema (#ps3-action-overlay) gestiona su propio
+    // teclado: Escape cierra y ↑/↓ mueven el foco, pero un Enter sintético no
+    // activa los botones del panel, así que se hace click directamente.
+    function panelOpen() {
+        var panel = document.getElementById('ps3-action-overlay');
+        return !!panel && !panel.hidden;
+    }
+
+    // Aspa (✕): acción "confirm" del mando, la misma que usa el botón ✕ del
+    // gamepad en el web. Resuelve todos los contextos: panel de opciones,
+    // modal, transporte de reproducción o fila seleccionada de la biblioteca.
+    // El Enter sintético por sí solo solo funcionaba cuando el foco estaba
+    // justo en una fila, así que se usa como último recurso.
+    function accept() {
+        try {
+            if (typeof ps3ControllerAction === 'function') {
+                ps3ControllerAction('confirm');
+                return;
+            }
+        } catch (e) { /* Fuera del tema PS3 no hay acciones de mando. */ }
+        var active = document.activeElement;
+        var panel = document.getElementById('ps3-action-overlay');
+        if (panelOpen() && panel && active && active.nodeType === 1 &&
+                panel.contains(active) && typeof active.click === 'function') {
+            active.click();
+            return;
+        }
+        sendKey('Enter');
+    }
+
+    // Triángulo y cuadrado no existen como teclas en el web; se mapean a las
+    // mismas acciones de mando que ya usa el gamepad (ps3-experience.js):
+    // options (△) abre el panel de acciones y start (□) reproduce/pausa.
+    function openOptions() {
+        try {
+            if (typeof ps3ControllerAction === 'function') {
+                ps3ControllerAction('options');
+                return;
+            }
+            if (typeof openPS3Options === 'function') openPS3Options();
+        } catch (e) { /* Fuera del tema PS3 no hay acciones de mando. */ }
+    }
+
+    function togglePlayback() {
+        try {
+            if (typeof ps3ControllerAction === 'function') {
+                ps3ControllerAction('start');
+                return;
+            }
+            if (typeof togglePlay === 'function') togglePlay();
+        } catch (e) { /* Fuera del tema PS3 no hay acciones de mando. */ }
+    }
+
+    // Círculo: acción "back" del mando (cierra panel/modal o retrocede);
+    // si no existe, se envía Escape como antes.
+    function goBack() {
+        try {
+            if (typeof ps3ControllerAction === 'function') {
+                ps3ControllerAction('back');
+                return;
+            }
+        } catch (e) { /* Fuera del tema PS3 no hay acciones de mando. */ }
+        sendKey('Escape');
+    }
+
+    function capturePointer(button, event) {
+        if (typeof button.setPointerCapture === 'function' &&
+                event.pointerId != null) {
+            try { button.setPointerCapture(event.pointerId); } catch (e) { }
+        }
+    }
+
+    function suppressContextMenu(button) {
+        button.addEventListener('contextmenu', function (event) {
+            event.preventDefault();
+        });
+    }
+
+    // Cruceta: la acción se ejecuta en pointerdown (sin latencia) y se
+    // repite al mantener pulsado, como una flecha del mando. Las flechas no
+    // cambian de vista, así que el botón sigue visible durante todo el gesto.
+    function bindRepeatButton(button, repeat) {
         var holdTimer = null;
         var repeatTimer = null;
         function stop() {
@@ -75,25 +159,48 @@
             event.stopPropagation();
             stop();
             button.classList.add('wm-ps3-pressed');
-            sendKey(key);
+            sendKey(button.dataset.key);
             if (repeat) {
                 // Mantener pulsado equivale a sujetar la flecha del mando.
+                var key = button.dataset.key;
                 holdTimer = setTimeout(function () {
                     repeatTimer = setInterval(function () { sendKey(key); },
                         REPEAT_INTERVAL_MS);
                 }, REPEAT_DELAY_MS);
             }
-            if (typeof button.setPointerCapture === 'function' &&
-                    event.pointerId != null) {
-                try { button.setPointerCapture(event.pointerId); } catch (e) { }
-            }
+            capturePointer(button, event);
         });
         button.addEventListener('pointerup', stop);
         button.addEventListener('pointercancel', stop);
         button.addEventListener('lostpointercapture', stop);
-        button.addEventListener('contextmenu', function (event) {
-            event.preventDefault();
+        suppressContextMenu(button);
+    }
+
+    // Botones de acción (△□○✕): la acción se ejecuta en click, no en
+    // pointerdown. El ✕ puede abrir una canción y saltar al playing, lo que
+    // oculta el overlay a mitad del gesto; si la acción se ejecutara en
+    // pointerdown, el click sintético del toque terminaría cayendo sobre los
+    // elementos que quedan debajo (el selector de fondos del playing),
+    // cambiando la escena a Partículas sin querer. Con click, la acción solo
+    // se dispara si el gesto completo ocurrió sobre el propio botón.
+    function bindActionButton(button, press) {
+        function stop() {
+            button.classList.remove('wm-ps3-pressed');
+        }
+        button.addEventListener('pointerdown', function (event) {
+            event.stopPropagation();
+            button.classList.add('wm-ps3-pressed');
+            capturePointer(button, event);
         });
+        button.addEventListener('pointerup', stop);
+        button.addEventListener('pointercancel', stop);
+        button.addEventListener('lostpointercapture', stop);
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            press();
+        });
+        suppressContextMenu(button);
     }
 
     function makeButton(key, label, glyph, repeat) {
@@ -102,7 +209,17 @@
         button.dataset.key = key;
         button.textContent = glyph;
         button.setAttribute('aria-label', label);
-        bindButton(button, key, repeat);
+        bindRepeatButton(button, repeat);
+        return button;
+    }
+
+    function makeActionButton(key, label, glyph, action) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.key = key;
+        button.textContent = glyph;
+        button.setAttribute('aria-label', label);
+        bindActionButton(button, action);
         return button;
     }
 
@@ -112,14 +229,16 @@
         style.id = STYLE_ID;
         style.textContent = [
             '#' + OVERLAY_ID + '{position:fixed;'
+                + 'left:calc(env(safe-area-inset-left,0px) + 10px);'
                 + 'right:calc(env(safe-area-inset-right,0px) + 10px);'
                 + 'bottom:calc(env(safe-area-inset-bottom,0px) + 10px);'
-                + 'display:flex;align-items:flex-end;gap:14px;'
+                + 'display:flex;align-items:flex-end;justify-content:space-between;'
                 + 'z-index:1600;pointer-events:none;}',
             '#' + OVERLAY_ID + '[hidden]{display:none;}',
             '.wm-ps3-dpad{display:grid;grid-template-columns:repeat(3,46px);'
                 + 'grid-template-rows:repeat(3,46px);}',
-            '.wm-ps3-face{display:flex;flex-direction:column;gap:12px;}',
+            '.wm-ps3-face{display:grid;grid-template-columns:repeat(3,50px);'
+                + 'grid-template-rows:repeat(3,50px);}',
             '#' + OVERLAY_ID + ' button{pointer-events:auto;touch-action:none;'
                 + 'user-select:none;-webkit-user-select:none;'
                 + '-webkit-tap-highlight-color:transparent;'
@@ -131,7 +250,7 @@
             '#' + OVERLAY_ID + ' button.wm-ps3-pressed{'
                 + 'background:rgba(255,255,255,.30);color:#fff;}',
             '.wm-ps3-dpad button{width:46px;height:46px;font-size:16px;}',
-            '.wm-ps3-face button{width:56px;height:56px;font-size:22px;}'
+            '.wm-ps3-face button{width:50px;height:50px;font-size:20px;}'
         ].join('');
         document.head.appendChild(style);
 
@@ -155,11 +274,21 @@
         down.style.gridArea = '3 / 2';
         dpad.append(up, left, center, right, down);
 
+        // Botones del mando en diamante, como el PS3: △ arriba, □ a la
+        // izquierda, ○ a la derecha y ✕ abajo.
         var face = document.createElement('div');
         face.className = 'wm-ps3-face';
-        face.append(
-            makeButton('Escape', 'Atrás (círculo)', '○', false),
-            makeButton('Enter', 'Aceptar (aspa)', '✕', false));
+        var triangle = makeActionButton('options', 'Opciones (triángulo)', '△',
+            openOptions);
+        triangle.style.gridArea = '1 / 2';
+        var square = makeActionButton('play', 'Reproducir o pausar (cuadrado)',
+            '□', togglePlayback);
+        square.style.gridArea = '2 / 1';
+        var circle = makeActionButton('Escape', 'Atrás (círculo)', '○', goBack);
+        circle.style.gridArea = '2 / 3';
+        var cross = makeActionButton('Enter', 'Aceptar (aspa)', '✕', accept);
+        cross.style.gridArea = '3 / 2';
+        face.append(triangle, square, circle, cross);
 
         root.append(dpad, face);
         document.body.appendChild(root);
