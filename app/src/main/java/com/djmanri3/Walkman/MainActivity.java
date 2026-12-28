@@ -782,6 +782,8 @@ public class MainActivity extends Activity {
 
     private WebView mWebView;
     private String mBackNavigationScript = "false";
+    private NetworkMonitor mNetwork;
+    private String mNetworkScript;
     private String mPlaybackScript = "false";
     private String mSonyAudioScript = "false";
     private String mLocalImportScript = "false";
@@ -933,6 +935,9 @@ public class MainActivity extends Activity {
                 ContextCompat.RECEIVER_NOT_EXPORTED);
         mNoisyReceiverRegistered = true;
         mBackNavigationScript = loadScriptAsset("back-navigation.js");
+        mNetworkScript = loadScriptAsset("network-recovery.js");
+        mNetwork = new NetworkMonitor(getSystemService(android.net.ConnectivityManager.class),
+                mHandler, () -> { if (mWebReady) publishNetwork(); });
         mPlaybackScript = loadScriptAsset("android-playback.js");
         mSonyAudioScript = loadScriptAsset("sony-audio.js");
         mLocalImportScript = loadScriptAsset("local-import.js");
@@ -1209,6 +1214,11 @@ public class MainActivity extends Activity {
         mWebView.loadUrl(ServerConfig.getUrl(this));
     }
 
+    private void publishNetwork() {
+        mWebView.evaluateJavascript("if(window.wmNetworkChanged)wmNetworkChanged("
+                + mNetwork.isValidated() + ");", null);
+    }
+
     /**
      * Expone la referencia global al elemento &lt;audio&gt; para el polling de
      * posición. Se llama al terminar de cargar la página.
@@ -1217,6 +1227,8 @@ public class MainActivity extends Activity {
         if (mWebView == null) return;
         mWebView.evaluateJavascript(mSonyAudioScript, null);
         mWebView.evaluateJavascript(mPlaybackScript, null);
+        mWebView.evaluateJavascript(mNetworkScript, null);
+        publishNetwork();
         mWebView.evaluateJavascript(mLocalImportScript, null);
         mWebView.evaluateJavascript(mWebInteractionsScript, null);
         // Controles en pantalla estilo PS3 (solo se muestran bajo el tema PS3).
@@ -1711,6 +1723,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (mNetwork != null) mNetwork.close();
         AndroidBridge.setThemeListener(null);
         mLocalGeneration++;
         mLocalLibraryWorker.shutdownNow();

@@ -28,6 +28,7 @@
         repairTitle();
         if (action === 'pause') {
             if (!audio.paused && typeof window.togglePlay === 'function') window.togglePlay();
+            else if (window.wmNetworkChanged) audio.pause();
             return true;
         }
         if (action !== 'play') return false;
