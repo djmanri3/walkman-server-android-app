@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const java = fs.readFileSync(path.join(__dirname, '../../app/src/main/java/com/djmanri3/Walkman/MainActivity.java'), 'utf8');
-const script = java.match(/private static final String LIBRARY_SCRIPT = """\n([\s\S]*?)\n\s*""";/)[1];
+const script = java.match(/static final String LIBRARY_SCRIPT = """\n([\s\S]*?)\n\s*""";/)[1];
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 function setup(fetch, configure = () => {}) {

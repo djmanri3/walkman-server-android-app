@@ -76,7 +76,6 @@ public class AndroidBridge {
     /** Llamado desde JavaScript con el JSON del estado de reproducción. */
     @JavascriptInterface
     public void setMediaState(String json) {
-        Log.d(TAG, "setMediaState: " + json);
         if (json == null) return;
 
         try {

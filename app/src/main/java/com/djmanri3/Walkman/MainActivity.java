@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
      * Cada 'let'/const de nivel superior es alcanzable por nombre desde este
      * script inyectado (ámbito léxico global).
      */
-    private static final String LIBRARY_SCRIPT = """
+    static final String LIBRARY_SCRIPT = """
             (function(){
             if(window.__wmAAready)return;
             window.__wmAAready=true;
@@ -233,6 +233,7 @@ public class MainActivity extends Activity {
                 return !!embyConfig.host&&!!embyConfig.token&&!!embyConfig.libraryId;
               }catch(e){return false;}
             }
+            window.wmLibraryReady=libraryReady;
             function publishReadyLibrary(){
               pushLibrariesPart();
               return isStreaming()?pushStreaming():pushLocal();
@@ -911,6 +912,17 @@ public class MainActivity extends Activity {
         requestNotificationPermission();
 
         mWebView = findViewById(R.id.webview);
+        AutoPlayer player = MediaService.takeAutoPlayer();
+        if (player != null) {
+            WebView placeholder = mWebView;
+            ViewGroup parent = (ViewGroup) placeholder.getParent();
+            int index = parent.indexOfChild(placeholder);
+            parent.removeView(placeholder);
+            mWebView = player.attach(this);
+            mWebView.setId(R.id.webview);
+            parent.addView(mWebView, index, placeholder.getLayoutParams());
+            placeholder.destroy();
+        }
         AndroidBridge.setThemeListener(theme -> runOnUiThread(() -> {
             if (isDestroyed()) return;
             String selected = "music".equals(theme) || "classic".equals(theme) || "z1".equals(theme)
@@ -924,12 +936,12 @@ public class MainActivity extends Activity {
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
-        mSonyAudio = new SonyAudioEngine(getApplicationContext());
+        mSonyAudio = player == null ? new SonyAudioEngine(getApplicationContext()) : player.audio;
         mSonyAudio.setListener(json -> {
             if (mWebView == null || !mWebReady) return;
             mWebView.evaluateJavascript("if(window.wmSonyAudioState)wmSonyAudioState(" + json + ");", null);
         });
-        setupWebView();
+        setupWebView(player != null);
         ContextCompat.registerReceiver(this, mNoisyReceiver,
                 new IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -959,7 +971,7 @@ public class MainActivity extends Activity {
 
         // Servidor HTTP local para servir los archivos de música elegidos en la
         // web (el <audio> de HTML5 sólo reproduce URLs http/https).
-        mHttpServer = new MiniHttpServer(getApplicationContext());
+        mHttpServer = player == null ? new MiniHttpServer(getApplicationContext()) : player.server;
         mHttpServer.start();
         AndroidBridge.setLocalFolderListener(this::launchLocalFolderPicker);
 
@@ -987,10 +999,24 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> executeCommand(command, argument));
             }
         });
+        if (player != null) {
+            if (player.pageLoaded) {
+                injectBridgeHelpers();
+                mWebReady = true;
+                pushSafeAreaToPage();
+                if (!player.localRestored) restoreCachedLocalLibrary();
+                mHandler.postDelayed(mPositionPoll, 500);
+            }
+            player.drain(this::executeCommand);
+        }
     }
 
     private String loadScriptAsset(String name) {
-        try (InputStream script = getAssets().open(name)) {
+        return loadScriptAsset(this, name);
+    }
+
+    static String loadScriptAsset(Context context, String name) {
+        try (InputStream script = context.getAssets().open(name)) {
             ByteArrayOutputStream contents = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             int count;
@@ -1140,8 +1166,8 @@ public class MainActivity extends Activity {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private void setupWebView() {
-        WebSettings s = mWebView.getSettings();
+    static void configurePlayer(WebView view) {
+        WebSettings s = view.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -1160,6 +1186,10 @@ public class MainActivity extends Activity {
         String ua = s.getUserAgentString();
         s.setUserAgentString(ua + " WalkmanApp/1.0");
 
+    }
+
+    private void setupWebView(boolean attached) {
+        if (!attached) configurePlayer(mWebView);
         mWebView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -1207,6 +1237,7 @@ public class MainActivity extends Activity {
 
         mWebView.setBackgroundColor(0xFF000000);
 
+        if (attached) return;
         // Inyecta el puente AndroidBridge que la web ya espera.
         mWebView.addJavascriptInterface(new AndroidBridge(getApplicationContext()), "AndroidBridge");
         mWebView.addJavascriptInterface(mSonyAudio, "SonyAudio");
@@ -1269,182 +1300,7 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        switch (command) {
-            case "play":
-                mWebView.evaluateJavascript("try { wmAndroidTransport('play'); } catch(e){ console.error('Walkman play:', e.message); }", null);
-                break;
-            case "pause":
-                mWebView.evaluateJavascript("try { wmAndroidTransport('pause'); } catch(e){ console.error('Walkman pause:', e.message); }", null);
-                break;
-            case "next":
-                mWebView.evaluateJavascript("try { nextTrack(); } catch(e){}", null);
-                break;
-            case "prev":
-                mWebView.evaluateJavascript("try { prevTrack(); } catch(e){}", null);
-                break;
-            case "seek":
-                if (arg != null) {
-                    final String a = "'" + arg.replace("'", "\\'") + "'";
-                    mWebView.evaluateJavascript("try { " +
-                            "var d = document.getElementById('audio-player'); if (d && d.duration) {" +
-                            "  var t = Math.min(Math.max(Number(" + a + ")/1000, 0), d.duration); d.currentTime = t; " +
-                            "  if (window.AndroidBridge) { try { AndroidBridge.setMediaState(JSON.stringify({" +
-                            "    title: document.getElementById('track-title')?document.getElementById('track-title').textContent:''," +
-                            "    artist: document.getElementById('track-artist')?document.getElementById('track-artist').textContent:''," +
-                            "    album:'', artwork: (document.getElementById('img-current')&&document.getElementById('img-current').src)||''," +
-                            "    playing: !d.paused, position: t, duration: d.duration })); } catch(e){} }" +
-                            "} } catch(e){}", null);
-                }
-                break;
-            case "stop":
-                mWebView.evaluateJavascript("try { var d=document.getElementById('audio-player'); if(d){d.pause(); d.currentTime=0;} } catch(e){}", null);
-                break;
-            case "play_all":
-                mWebView.evaluateJavascript("try { if(typeof playlist!=='undefined'&&playlist.length){ playTrack(0); } } catch(e){}", null);
-                break;
-            case "play_album":
-                callPlayContainer(arg, "album");
-                break;
-            case "play_playlist":
-                callPlayContainer(arg, "playlist");
-                break;
-            case "play_artist":
-                callPlayArtist(arg);
-                break;
-            case "play_track":
-                callPlayTrack(arg);
-                break;
-            case "shuffle":
-                mWebView.evaluateJavascript("try { var w=" + ("1".equals(arg) ? "true" : "false")
-                        + "; if(typeof isShuffle!=='undefined' && (!!isShuffle)!==w){ toggleShuffle(); } } catch(e){}", null);
-                break;
-            case "play_shuffle":
-                mWebView.evaluateJavascript("try { wmPlayShuffle(); } catch(e){}", null);
-                break;
-            case "refresh_queue":
-                mWebView.evaluateJavascript("try { wmQueueFor(); } catch(e){}", null);
-                break;
-            case "play_queue":
-                if (arg != null) {
-                    // Reproduce desde la posición indicada en la cola actual.
-                    mWebView.evaluateJavascript("try { var i=Number(" + arg + ");" +
-                            " if(typeof playlist!=='undefined' && playlist.length && i>=0 && i<playlist.length){ playTrack(i); }" +
-                            " try { if(typeof wmQueueFor==='function'){ wmQueueFor(); } }catch(e2){}" +
-                            " } catch(e){}", null);
-                }
-                break;
-            case "repeat":
-                final int rep;
-                try {
-                    rep = arg == null ? 0 : Integer.parseInt(arg);
-                } catch (NumberFormatException ne) {
-                    return;
-                }
-                mWebView.evaluateJavascript("try { var t=" + rep
-                        + "; if(typeof repeatMode!=='undefined'){ var c=0; while(repeatMode!==t && c<3){ toggleRepeat(); c++; } } } catch(e){}", null);
-                break;
-            case "refresh":
-                mWebView.evaluateJavascript("try { window.wmLibraryPush(); } catch(e){}", null);
-                break;
-            case "reload":
-                reloadWithConfiguredUrl();
-                break;
-            case "select_library":
-                if (arg != null) {
-                    JSONArray la = new JSONArray();
-                    la.put(arg);
-                    mWebView.evaluateJavascript("try { wmSelectLibrary.apply(null," + la.toString() + "); } catch(e){}", null);
-                }
-                break;
-            case "refresh_tracks":
-                callRefreshTracks(arg);
-                break;
-            case "refresh_artist_albums":
-                callRefreshArtistAlbums(arg);
-                break;
-            case "play_search":
-                if (arg != null) {
-                    JSONArray qa = new JSONArray();
-                    qa.put(arg);
-                    mWebView.evaluateJavascript("try { wmPlaySearch.apply(null," + qa.toString() + "); } catch(e){}", null);
-                }
-                break;
-            case "search":
-                if (arg != null) {
-                    JSONArray qa2 = new JSONArray();
-                    qa2.put(arg);
-                    mWebView.evaluateJavascript("try { wmSearch.apply(null," + qa2.toString() + "); } catch(e){}", null);
-                }
-                break;
-            default:
-                break;
-        }
-    }
-
-    /** Lanza wmPlayContainer(contenedor, tipo) para reproducir un álbum/lista. */
-    private void callPlayContainer(String containerId, String kind) {
-        if (containerId == null || containerId.isEmpty()) return;
-        JSONArray args = new JSONArray();
-        args.put(containerId);
-        args.put(kind);
-        args.put("");
-        args.put("");
-        mWebView.evaluateJavascript("try { wmPlayContainer.apply(null," + args.toString() + "); } catch(e){}", null);
-    }
-
-    /** Lanza wmPlayContainer para una pista concreta: arg = "kind:contenedor:pista". */
-    private void callPlayTrack(String arg) {
-        if (arg == null) return;
-        // arg = "<kind>:<contenedor>:<pista>" (contenedor puede contener ':')
-        int last = arg.lastIndexOf(':');
-        String trackId = last >= 0 ? arg.substring(last + 1) : "";
-        String rest = last >= 0 ? arg.substring(0, last) : arg;
-        int fc = rest.indexOf(':');
-        String kind = fc > 0 ? rest.substring(0, fc) : "album";
-        String containerId = fc > 0 ? rest.substring(fc + 1) : rest;
-        JSONArray args = new JSONArray();
-        args.put(containerId);
-        args.put(kind);
-        args.put("");
-        args.put(trackId);
-        mWebView.evaluateJavascript("try { wmPlayContainer.apply(null," + args.toString() + "); } catch(e){}", null);
-    }
-
-    /** Lanza wmTracksFor(contenedor, tipo): arg = "album|id" o "playlist|id". */
-    private void callRefreshTracks(String arg) {
-        if (arg == null) return;
-        int bar = arg.indexOf('|');
-        if (bar <= 0) return;
-        String kind = arg.substring(0, bar);
-        String id = arg.substring(bar + 1);
-        JSONArray args = new JSONArray();
-        args.put(id);
-        args.put(kind);
-        mWebView.evaluateJavascript("try { wmTracksFor.apply(null," + args.toString() + "); } catch(e){}", null);
-    }
-
-    /** Lanza wmPlayArtist(artista, nombre): arg = "artifactId|artistName". */
-    private void callPlayArtist(String arg) {
-        if (arg == null) return;
-        int bar = arg.indexOf('|');
-        String artistId = bar >= 0 ? arg.substring(0, bar) : arg;
-        String name = bar >= 0 ? arg.substring(bar + 1) : "";
-        JSONArray args = new JSONArray();
-        args.put(artistId);
-        args.put(name);
-        mWebView.evaluateJavascript("try { wmPlayArtist.apply(null," + args.toString() + "); } catch(e){}", null);
-    }
-
-    /** Lanza wmArtistAlbums(artista, nombre): arg = "artifactId|artistName". */
-    private void callRefreshArtistAlbums(String arg) {
-        if (arg == null) return;
-        int bar = arg.indexOf('|');
-        String artistId = bar >= 0 ? arg.substring(0, bar) : arg;
-        String name = bar >= 0 ? arg.substring(bar + 1) : "";
-        JSONArray args = new JSONArray();
-        args.put(artistId);
-        args.put(name);
-        mWebView.evaluateJavascript("try { wmArtistAlbums.apply(null," + args.toString() + "); } catch(e){}", null);
+        new WebCommands(mWebView).execute(command, arg);
     }
 
     /** Lanza el selector de carpeta (SAF) solicitado por la web. */

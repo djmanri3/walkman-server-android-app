@@ -91,6 +91,16 @@ public class MediaService extends MediaBrowserServiceCompat {
     }
 
     private static CommandListener sCommandListener;
+    private AutoPlayer autoPlayer;
+
+    // El servicio y la actividad se ejecutan en el mismo hilo principal.
+    static AutoPlayer takeAutoPlayer() {
+        MediaService service = sInstance;
+        if (service == null) return null;
+        AutoPlayer player = service.autoPlayer;
+        service.autoPlayer = null;
+        return player;
+    }
 
     private MediaSessionCompat mSession;
     private NotificationManager mNotificationManager;
@@ -277,6 +287,12 @@ public class MediaService extends MediaBrowserServiceCompat {
     private void dispatch(String command, String arg) {
         if (sCommandListener != null) {
             sCommandListener.onCommand(command, arg);
+        } else {
+            if (autoPlayer == null) {
+                if ("pause".equals(command) || "stop".equals(command)) return;
+                autoPlayer = new AutoPlayer(getApplicationContext());
+            }
+            autoPlayer.onCommand(command, arg);
         }
     }
 
@@ -903,6 +919,10 @@ public class MediaService extends MediaBrowserServiceCompat {
         Log.i(TAG, "Servicio multimedia destruido");
         for (String parent : new ArrayList<>(mPendingBrowses.keySet())) {
             finishBrowse(parent, mPendingBrowses.get(parent), Collections.emptyList());
+        }
+        if (autoPlayer != null) {
+            autoPlayer.close();
+            autoPlayer = null;
         }
         sInstance = null;
         ++sArtGeneration;
